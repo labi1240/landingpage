@@ -75,13 +75,17 @@ export default function CrescentsLanding() {
   const loadContent = async () => {
     setIsLoading(true)
     try {
-      // Fetch content from our API route
-      const response = await fetch('/api/content', {
+      // Fetch content from our API route using absolute URL
+      const apiUrl = process.env.NODE_ENV === 'production' 
+        ? 'https://jocular-sorbet-f66222.netlify.app/api/content'
+        : 'http://localhost:3000/api/content';
+        
+      const response = await fetch(apiUrl, {
         method: 'GET',
         headers: {
           'Content-Type': 'application/json',
         },
-        next: { revalidate: 60 } // Revalidate every 60 seconds
+        cache: 'no-store' // Disable caching to ensure fresh data
       })
 
       if (!response.ok) {
