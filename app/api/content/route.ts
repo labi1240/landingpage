@@ -15,29 +15,118 @@ const corsHeaders = {
 const disableRealtime = true
 
 export async function GET() {
-  console.log("Fetching content from Supabase...")
+  console.log("=== API Route: Content Request Started ===")
+  console.log("Environment:", process.env.NODE_ENV)
+  
+  // Handle CORS preflight
+  if (process.env.NODE_ENV === 'production') {
+    return new NextResponse(null, {
+      status: 204,
+      headers: {
+        ...corsHeaders,
+        'Access-Control-Allow-Methods': 'GET, OPTIONS',
+        'Access-Control-Allow-Headers': 'Content-Type, Authorization',
+      },
+    })
+  }
   
   try {
-    // First, verify the Supabase client is initialized
+    // Verify environment variables
+    const hasAllEnvVars = process.env.NEXT_PUBLIC_SUPABASE_URL && process.env.SUPABASE_SERVICE_ROLE_KEY
+    
+    if (!hasAllEnvVars) {
+      console.error("Missing required environment variables")
+      return new NextResponse(
+        JSON.stringify({ 
+          error: 'Server configuration error',
+          details: 'Missing required environment variables',
+          hasEnvVars: {
+            hasSupabaseUrl: !!process.env.NEXT_PUBLIC_SUPABASE_URL,
+            hasServiceRoleKey: !!process.env.SUPABASE_SERVICE_ROLE_KEY
+          },
+          timestamp: new Date().toISOString()
+        }), 
+        { 
+          status: 500, 
+          headers: corsHeaders 
+        }
+      )
+    }
+    
+    // Verify Supabase client
     if (!supabaseServer) {
-      console.error("Supabase client not initialized")
-      throw new Error("Supabase client not initialized")
+      const error = new Error("Supabase client not initialized")
+      console.error(error.message)
+      return new NextResponse(
+        JSON.stringify({ 
+          error: 'Server error',
+          details: error.message,
+          type: 'SUPABASE_CLIENT_INIT_ERROR',
+          timestamp: new Date().toISOString()
+        }),
+        { 
+          status: 500, 
+          headers: corsHeaders 
+        }
+      )
     }
 
     console.log("Supabase client initialized, making query...")
     
-    // Fetch the latest active content from Supabase using the server client
-    const { data, error } = await supabaseServer
-      .from("landing_page_content")
-      .select("*")
-      .eq("is_active", true)
-      .order("updated_at", { ascending: false })
-      .limit(1)
-      .single()
+    try {
+      // Fetch the latest active content from Supabase using the server client
+      console.log("Executing Supabase query...")
       
-    console.log("Supabase query completed. Data:", data, "Error:", error)
-
-    console.log("Supabase query completed. Data:", data, "Error:", error)
+      const { data: contentData, error: queryError } = await supabaseServer
+        .from("landing_page_content")
+        .select("*")
+        .eq("is_active", true)
+        .order("updated_at", { ascending: false })
+        .limit(1)
+        .single()
+      
+      if (queryError) {
+        console.error("Query error:", queryError)
+        return new NextResponse(
+          JSON.stringify({ 
+            error: 'Database error',
+            details: queryError.message,
+            type: 'SUPABASE_QUERY_ERROR',
+            timestamp: new Date().toISOString()
+          }),
+          { 
+            status: 500, 
+            headers: corsHeaders 
+          }
+        )
+      }
+      
+      console.log("Query successful. Data received:", contentData ? 'Yes' : 'No')
+      
+      return new NextResponse(
+        JSON.stringify(contentData || defaultContent),
+        { 
+          status: 200, 
+          headers: corsHeaders 
+        }
+      )
+      
+    } catch (error) {
+      console.error("Unexpected error in API route:", error)
+      const errorMessage = error instanceof Error ? error.message : 'Unknown error occurred'
+      return new NextResponse(
+        JSON.stringify({ 
+          error: 'Internal server error',
+          details: errorMessage,
+          type: 'UNEXPECTED_ERROR',
+          timestamp: new Date().toISOString()
+        }),
+        { 
+          status: 500, 
+          headers: corsHeaders 
+        }
+      )
+    }
 
     if (error) {
       console.error("Error fetching content:", error)

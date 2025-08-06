@@ -79,20 +79,31 @@ export default function CrescentsLanding() {
       const apiUrl = process.env.NODE_ENV === 'production' 
         ? 'https://jocular-sorbet-f66222.netlify.app/api/content'
         : 'http://localhost:3000/api/content';
-        
+      
+      console.log('Fetching content from:', apiUrl);
+      
       const response = await fetch(apiUrl, {
         method: 'GET',
+        mode: 'cors', // Enable CORS mode
+        credentials: 'same-origin', // Send cookies if any
         headers: {
           'Content-Type': 'application/json',
+          'Accept': 'application/json',
         },
-        cache: 'no-store' // Disable caching to ensure fresh data
-      })
+        cache: 'no-store', // Disable caching to ensure fresh data
+        referrerPolicy: 'no-referrer',
+      });
 
+      console.log('Response status:', response.status, response.statusText);
+      
       if (!response.ok) {
-        throw new Error(`HTTP error! status: ${response.status}`)
+        const errorData = await response.json().catch(() => ({}));
+        console.error('API Error:', errorData);
+        throw new Error(errorData.error || `HTTP error! status: ${response.status}`);
       }
 
-      const data = await response.json()
+      const data = await response.json();
+      console.log('Received data:', data);
       // Ensure all required properties exist in the response
       const mergedContent = {
         ...defaultContent,
