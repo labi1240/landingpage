@@ -1,4 +1,4 @@
-import { NextResponse } from "next/server"
+import { NextResponse, NextRequest } from "next/server"
 import { supabaseServer } from "@/lib/supabase/server"
 import { defaultContent } from "@/lib/default-content"
 
@@ -14,43 +14,71 @@ const corsHeaders = {
 // Disable realtime for the API route
 const disableRealtime = true
 
-export async function GET() {
-  console.log("=== API Route: Content Request Started ===")
-  console.log("Environment:", process.env.NODE_ENV)
+export async function GET(request: NextRequest) {
+  const requestId = Math.random().toString(36).substring(2, 9);
+  
+  const log = (message: string, data?: unknown) => {
+    console.log(`[${requestId}] ${message}`, data || '');
+  };
+  
+  log("=== API Route: Content Request Started ===");
+  log("Environment:", process.env.NODE_ENV);
+  
+  // Log request headers safely
+  const headers: Record<string, string> = {};
+  request.headers.forEach((value, key) => {
+    headers[key] = value;
+  });
+  log("Request Headers:", headers);
   
   // Handle CORS preflight
-  if (process.env.NODE_ENV === 'production') {
+  if (request.method === 'OPTIONS') {
+    log("Handling CORS preflight request");
     return new NextResponse(null, {
       status: 204,
       headers: {
         ...corsHeaders,
         'Access-Control-Allow-Methods': 'GET, OPTIONS',
         'Access-Control-Allow-Headers': 'Content-Type, Authorization',
+        'X-Request-ID': requestId,
       },
-    })
+    });
   }
   
   try {
     // Verify environment variables
-    const hasAllEnvVars = process.env.NEXT_PUBLIC_SUPABASE_URL && process.env.SUPABASE_SERVICE_ROLE_KEY
+    const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
+    const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
     
-    if (!hasAllEnvVars) {
-      console.error("Missing required environment variables")
+    log("Environment Variables Check:", {
+      hasSupabaseUrl: !!supabaseUrl,
+      hasServiceRoleKey: !!serviceRoleKey,
+      supabaseUrl: supabaseUrl ? `${supabaseUrl.substring(0, 20)}...` : 'Not set',
+      serviceRoleKey: serviceRoleKey ? '***' + serviceRoleKey.slice(-4) : 'Not set'
+    });
+    
+    if (!supabaseUrl || !serviceRoleKey) {
+      const error = new Error('Missing required environment variables');
+      log("Configuration Error:", error.message);
       return new NextResponse(
         JSON.stringify({ 
+          requestId,
           error: 'Server configuration error',
           details: 'Missing required environment variables',
           hasEnvVars: {
-            hasSupabaseUrl: !!process.env.NEXT_PUBLIC_SUPABASE_URL,
-            hasServiceRoleKey: !!process.env.SUPABASE_SERVICE_ROLE_KEY
+            hasSupabaseUrl: !!supabaseUrl,
+            hasServiceRoleKey: !!serviceRoleKey
           },
           timestamp: new Date().toISOString()
         }), 
         { 
           status: 500, 
-          headers: corsHeaders 
+          headers: {
+            ...corsHeaders,
+            'X-Request-ID': requestId,
+          } 
         }
-      )
+      );
     }
     
     // Verify Supabase client
@@ -112,86 +140,36 @@ export async function GET() {
       )
       
     } catch (error) {
-      console.error("Unexpected error in API route:", error)
-      const errorMessage = error instanceof Error ? error.message : 'Unknown error occurred'
-      return new NextResponse(
-        JSON.stringify({ 
-          error: 'Internal server error',
-          details: errorMessage,
-          type: 'UNEXPECTED_ERROR',
-          timestamp: new Date().toISOString()
-        }),
-        { 
-          status: 500, 
-          headers: corsHeaders 
-        }
-      )
-    }
-
-    if (error) {
-      console.error("Error fetching content:", error)
-      // Return default content if there's an error
+      console.error("Unexpected error in API route:", error);
+      const errorMessage = error instanceof Error ? error.message : 'Unknown error occurred';
+      
+      // Return default content with error information
       const errorResponse = {
         ...defaultContent,
         _debug: {
           error: 'Failed to fetch content from database',
-          details: String(error)
+          details: errorMessage,
+          type: 'UNEXPECTED_ERROR',
+          requestId,
+          timestamp: new Date().toISOString()
         }
-      }
+      };
       
-      console.error("Error response:", errorResponse)
-      return NextResponse.json(errorResponse,
-        { 
-          status: 200,
-          headers: {
-            ...corsHeaders,
-            "Cache-Control": "no-cache, no-store, must-revalidate",
-            "Pragma": "no-cache",
-            "Expires": "0",
-            "Content-Type": "application/json"
-          },
-        }
-      )
-    }
-
-    // If no data found, return default content
-    if (!data) {
-      console.log("No active content found, returning default content")
-      return NextResponse.json(
-        { 
-          ...defaultContent,
-          _debug: { message: 'No active content found' }
-        },
-        { 
-          status: 200,
-          headers: {
-            ...corsHeaders,
-            "Cache-Control": "no-cache, no-store, must-revalidate",
-            "Pragma": "no-cache",
-            "Expires": "0",
-            "Content-Type": "application/json"
-          },
-        }
-      )
-    }
-
-    console.log("Content found, returning data")
-    
-    // Return the content from the database
-    return NextResponse.json(
-      data.content,
-      { 
+      console.error("Error response:", errorResponse);
+      
+      return NextResponse.json(errorResponse, {
         status: 200,
         headers: {
-          "Cache-Control": "no-cache, no-store, must-revalidate",
-          "Pragma": "no-cache",
-          "Expires": "0",
-          "Content-Type": "application/json"
-        },
-      }
-    )
+          ...corsHeaders,
+          'Cache-Control': 'no-cache, no-store, must-revalidate',
+          'Pragma': 'no-cache',
+          'Expires': '0',
+          'Content-Type': 'application/json'
+        }
+      });
+    }
   } catch (error) {
-    console.error("API error:", error)
+    console.error("API error:", error);
     
     // Return default content with error details
     return NextResponse.json(
@@ -200,18 +178,21 @@ export async function GET() {
         _debug: { 
           error: error instanceof Error ? error.message : "Unknown error",
           stack: error instanceof Error ? error.stack : undefined,
-          name: error instanceof Error ? error.name : "UnknownError"
+          name: error instanceof Error ? error.name : "UnknownError",
+          requestId,
+          timestamp: new Date().toISOString()
         }
       },
       { 
         status: 200, // Still return 200 to prevent client-side errors
         headers: {
-          "Cache-Control": "no-cache, no-store, must-revalidate",
-          "Pragma": "no-cache",
-          "Expires": "0",
-          "Content-Type": "application/json"
-        },
+          ...corsHeaders,
+          'Cache-Control': 'no-cache, no-store, must-revalidate',
+          'Pragma': 'no-cache',
+          'Expires': '0',
+          'Content-Type': 'application/json'
+        }
       }
-    )
+    );
   }
 }
