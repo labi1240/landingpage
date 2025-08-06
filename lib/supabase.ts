@@ -11,6 +11,20 @@ export const supabase = createClient(supabaseUrl, supabaseAnonKey, {
     persistSession: true,
     detectSessionInUrl: true,
   },
+  realtime: {
+    params: {
+      eventsPerSecond: 10,
+    },
+  },
+  global: {
+    // Add a fetch implementation
+    fetch: fetch,
+    // Add headers to prevent CORS issues
+    headers: {
+      'X-Client-Info': 'supabase-js/2.39.7',
+      'Accept': 'application/json',
+    },
+  },
 })
 
 // Types for our database tables
