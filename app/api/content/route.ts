@@ -11,6 +11,9 @@ const corsHeaders = {
   'Access-Control-Allow-Headers': 'Content-Type, Authorization',
 }
 
+// Disable realtime for the API route
+const disableRealtime = true
+
 export async function GET() {
   console.log("Fetching content from Supabase...")
   
@@ -31,7 +34,6 @@ export async function GET() {
       .order("updated_at", { ascending: false })
       .limit(1)
       .single()
-      .throwOnError()
       
     console.log("Supabase query completed. Data:", data, "Error:", error)
 

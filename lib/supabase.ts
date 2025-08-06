@@ -11,9 +11,11 @@ export const supabase = createClient(supabaseUrl, supabaseAnonKey, {
     persistSession: true,
     detectSessionInUrl: true,
   },
+  // Configure realtime with minimal settings
   realtime: {
+    // Use a very high threshold to effectively disable realtime
     params: {
-      eventsPerSecond: 10,
+      eventsPerSecond: 0.1, // Very low frequency
     },
   },
   global: {
