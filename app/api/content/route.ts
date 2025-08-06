@@ -5,6 +5,12 @@ import { defaultContent } from "@/lib/default-content"
 // Revalidate every 60 seconds
 export const revalidate = 60
 
+const corsHeaders = {
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Methods': 'GET, OPTIONS',
+  'Access-Control-Allow-Headers': 'Content-Type, Authorization',
+}
+
 export async function GET() {
   console.log("Fetching content from Supabase...")
   
@@ -47,6 +53,7 @@ export async function GET() {
         { 
           status: 200,
           headers: {
+            ...corsHeaders,
             "Cache-Control": "no-cache, no-store, must-revalidate",
             "Pragma": "no-cache",
             "Expires": "0",
@@ -62,11 +69,12 @@ export async function GET() {
       return NextResponse.json(
         { 
           ...defaultContent,
-          _debug: { message: "No active content found in database" }
+          _debug: { message: 'No active content found' }
         },
         { 
           status: 200,
           headers: {
+            ...corsHeaders,
             "Cache-Control": "no-cache, no-store, must-revalidate",
             "Pragma": "no-cache",
             "Expires": "0",
