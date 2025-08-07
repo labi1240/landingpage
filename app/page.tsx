@@ -28,36 +28,18 @@ import Link from "next/link"
 import { supabase } from "@/lib/supabase"
 import type { LandingPageContent } from "@/types/content"
 import { defaultContent } from "@/lib/default-content"
+import { useActiveContent } from "@/lib/content-queries"
 import { FAQ } from "@/components/faq"
 import CognitoForm from "@/components/CognitoForm"
 import Script from 'next/script'
 import { GradientStyles } from "@/components/gradient-styles"
 
 export default function CrescentsLanding() {
-  // Use default content as initial state to avoid null checks
-  const [content, setContent] = useState<LandingPageContent>(() => ({
-    ...defaultContent,
-    hero: { ...defaultContent.hero },
-    stats: { ...defaultContent.stats },
-    projectSummary: { ...defaultContent.projectSummary },
-    lifestyle: { 
-      ...defaultContent.lifestyle, 
-      features: defaultContent.lifestyle.features ? [...defaultContent.lifestyle.features] : [] 
-    },
-    projectDetails: { 
-      ...defaultContent.projectDetails, 
-      features: defaultContent.projectDetails.features ? [...defaultContent.projectDetails.features] : [] 
-    },
-    investment: { 
-      ...defaultContent.investment, 
-      plans: defaultContent.investment.plans ? [...defaultContent.investment.plans] : [] 
-    },
-    cta: { ...defaultContent.cta },
-    footer: { ...defaultContent.footer }
-  }))
+  // Use TanStack Query for content management
+  const { data: content, isLoading, error, isError } = useActiveContent()
+  
+  // Local state for UI
   const [imageLoaded, setImageLoaded] = useState(false)
-  const [isLoading, setIsLoading] = useState(true)
-  const [error, setError] = useState<string | null>(null)
   const [showForm, setShowForm] = useState(false)
   const formRef = useRef<HTMLDivElement>(null)
   
@@ -66,76 +48,6 @@ export default function CrescentsLanding() {
     setTimeout(() => {
       formRef.current?.scrollIntoView({ behavior: 'smooth' })
     }, 100)
-  }
-
-  useEffect(() => {
-    loadContent()
-  }, [])
-
-  const loadContent = async () => {
-    setIsLoading(true)
-    try {
-      // Fetch content from our API route using absolute URL
-      const apiUrl = process.env.NODE_ENV === 'production' 
-        ? 'https://jocular-sorbet-f66222.netlify.app/api/content'
-        : 'http://localhost:3000/api/content';
-      
-      console.log('Fetching content from:', apiUrl);
-      
-      const response = await fetch(apiUrl, {
-        method: 'GET',
-        mode: 'cors', // Enable CORS mode
-        credentials: 'same-origin', // Send cookies if any
-        headers: {
-          'Content-Type': 'application/json',
-          'Accept': 'application/json',
-        },
-        cache: 'no-store', // Disable caching to ensure fresh data
-        referrerPolicy: 'no-referrer',
-      });
-
-      console.log('Response status:', response.status, response.statusText);
-      
-      if (!response.ok) {
-        const errorData = await response.json().catch(() => ({}));
-        console.error('API Error:', errorData);
-        throw new Error(errorData.error || `HTTP error! status: ${response.status}`);
-      }
-
-      const data = await response.json();
-      console.log('Received data:', data);
-      // Ensure all required properties exist in the response
-      const mergedContent = {
-        ...defaultContent,
-        ...data,
-        hero: { ...defaultContent.hero, ...(data.hero || {}) },
-        stats: { ...defaultContent.stats, ...(data.stats || {}) },
-        projectSummary: { ...defaultContent.projectSummary, ...(data.projectSummary || {}) },
-        lifestyle: {
-          ...defaultContent.lifestyle,
-          ...(data.lifestyle || {}),
-          features: data.lifestyle?.features || (defaultContent.lifestyle.features ? [...defaultContent.lifestyle.features] : [])
-        },
-        projectDetails: {
-          ...defaultContent.projectDetails,
-          ...(data.projectDetails || {}),
-          features: data.projectDetails?.features || (defaultContent.projectDetails.features ? [...defaultContent.projectDetails.features] : [])
-        },
-        investment: {
-          ...defaultContent.investment,
-          ...(data.investment || {}),
-          plans: data.investment?.plans || (defaultContent.investment.plans ? [...defaultContent.investment.plans] : [])
-        },
-        cta: { ...defaultContent.cta, ...(data.cta || {}) },
-        footer: { ...defaultContent.footer, ...(data.footer || {}) }
-      }
-      setContent(mergedContent)
-    } catch (error) {
-      console.error("Error loading content:", error)
-      setError("Failed to load content. Please try again later.")
-    } finally {
-      setIsLoading(false)
-    }
   }
 
   // Show loading state
@@ -148,13 +60,13 @@ export default function CrescentsLanding() {
   }
 
   // Show error state
-  if (error) {
+  if (isError) {
     return (
       <div className="min-h-screen flex flex-col items-center justify-center p-4 text-center">
         <div className="bg-red-50 border border-red-200 text-red-700 p-4 rounded-lg max-w-md">
           <h2 className="text-lg font-semibold mb-2">Error Loading Content</h2>
-          <p className="mb-4">{error}</p>
-          <Button onClick={loadContent} variant="outline" className="border-red-300 hover:bg-red-50">
+          <p className="mb-4">{error?.message || "Failed to load content"}</p>
+          <Button onClick={() => window.location.reload()} variant="outline" className="border-red-300 hover:bg-red-50">
             Retry
           </Button>
         </div>
@@ -162,18 +74,41 @@ export default function CrescentsLanding() {
     )
   }
 
-  // Use default content if no content is loaded yet
-  const displayContent = content || defaultContent
+  // Use loaded content or fall back to default content with proper merging
+  const displayContent = content ? {
+    ...defaultContent,
+    ...content,
+    hero: { ...defaultContent.hero, ...(content.hero || {}) },
+    stats: { ...defaultContent.stats, ...(content.stats || {}) },
+    projectSummary: { ...defaultContent.projectSummary, ...(content.projectSummary || {}) },
+    lifestyle: {
+      ...defaultContent.lifestyle,
+      ...(content.lifestyle || {}),
+      features: content.lifestyle?.features || defaultContent.lifestyle.features || []
+    },
+    projectDetails: {
+      ...defaultContent.projectDetails,
+      ...(content.projectDetails || {}),
+      features: content.projectDetails?.features || defaultContent.projectDetails.features || []
+    },
+    investment: {
+      ...defaultContent.investment,
+      ...(content.investment || {}),
+      plans: content.investment?.plans || defaultContent.investment.plans || []
+    },
+    cta: { ...defaultContent.cta, ...(content.cta || {}) },
+    footer: { ...defaultContent.footer, ...(content.footer || {}) }
+  } : defaultContent
   
-  // Safely access nested properties with nullish coalescing
-  const hero = displayContent.hero || defaultContent.hero
-  const stats = displayContent.stats || defaultContent.stats
-  const projectSummary = displayContent.projectSummary || defaultContent.projectSummary
-  const lifestyle = displayContent.lifestyle || defaultContent.lifestyle
-  const projectDetails = displayContent.projectDetails || defaultContent.projectDetails
-  const investment = displayContent.investment || defaultContent.investment
-  const cta = displayContent.cta || defaultContent.cta
-  const footer = displayContent.footer || defaultContent.footer
+  // Safely access nested properties - all guaranteed to exist now
+  const hero = displayContent.hero
+  const stats = displayContent.stats
+  const projectSummary = displayContent.projectSummary
+  const lifestyle = displayContent.lifestyle
+  const projectDetails = displayContent.projectDetails
+  const investment = displayContent.investment
+  const cta = displayContent.cta
+  const footer = displayContent.footer
 
   // Get the hero image with fallback
   const heroImageSrc =

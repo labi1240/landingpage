@@ -18,6 +18,7 @@ import { TemplateManager } from "@/components/dashboard/template-manager"
 import { EmbedManager } from "@/components/dashboard/embed-manager"
 import { useContent } from "@/lib/content-context"
 import { LogOut, Save, Clock, CheckCircle, ExternalLink, Palette } from "lucide-react"
+import { ContentTest } from "@/components/content-test"
 import { supabase } from "@/lib/supabase"
 import { toast } from "@/components/ui/use-toast"
 import { ThemeColorPicker } from "./theme-color-picker"
@@ -139,6 +140,9 @@ export function DashboardLayout() {
               </TabsList>
 
               <TabsContent value="hero" className="space-y-4">
+                <div className="mb-6">
+                  <ContentTest />
+                </div>
                 <HeroEditor content={content.hero} onChange={(hero) => setContent({ ...content, hero })} />
               </TabsContent>
 

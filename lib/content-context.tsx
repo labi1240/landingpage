@@ -2,9 +2,9 @@
 
 import { createContext, useContext, useState, useEffect, useRef, type ReactNode } from "react"
 import { supabase } from "./supabase"
-import { storage } from "./supabase-storage"
 import { defaultContent } from "./default-content"
 import type { LandingPageContent } from "@/types/content"
+import { useActiveContent, useSaveContent, useRealTimeContentSync } from "./content-queries"
 
 interface ContentContextType {
   content: LandingPageContent
@@ -21,16 +21,29 @@ interface ContentContextType {
 const ContentContext = createContext<ContentContextType | undefined>(undefined)
 
 export function ContentProvider({ children }: { children: ReactNode }) {
+  // Use TanStack Query hooks
+  const { data: queryContent, isLoading: loading } = useActiveContent()
+  const saveContentMutation = useSaveContent()
+  const { invalidateContent } = useRealTimeContentSync()
+
+  // Local state for content editing
   const [content, setContent] = useState<LandingPageContent>(defaultContent)
   const [originalContent, setOriginalContent] = useState<LandingPageContent>(defaultContent)
-  const [loading, setLoading] = useState(true)
   const [lastSaved, setLastSaved] = useState<Date | null>(null)
   const [autoSave, setAutoSave] = useState(true)
-  const [isSaving, setIsSaving] = useState(false)
   const autoSaveTimeoutRef = useRef<NodeJS.Timeout | null>(null)
+
+  // Sync content from query to local state
+  useEffect(() => {
+    if (queryContent && JSON.stringify(queryContent) !== JSON.stringify(content)) {
+      setContent(queryContent)
+      setOriginalContent(queryContent)
+    }
+  }, [queryContent])
 
   // Check if content has changes
   const hasChanges = JSON.stringify(content) !== JSON.stringify(originalContent)
+  const isSaving = saveContentMutation.isPending
 
   // Auto-save functionality with debouncing
   useEffect(() => {
@@ -44,12 +57,8 @@ export function ContentProvider({ children }: { children: ReactNode }) {
     }
 
     // Set new timeout for auto-save (2 seconds after last change)
-    autoSaveTimeoutRef.current = setTimeout(async () => {
-      try {
-        await saveContent()
-      } catch (error) {
-        console.error('Auto-save failed:', error)
-      }
+    autoSaveTimeoutRef.current = setTimeout(() => {
+      saveContent()
     }, 2000)
 
     // Cleanup timeout on unmount
@@ -61,8 +70,6 @@ export function ContentProvider({ children }: { children: ReactNode }) {
   }, [content, autoSave, hasChanges, loading])
 
   useEffect(() => {
-    loadContent()
-
     // Set up real-time subscription for content changes
     const subscription = supabase
       .channel("landing_page_content_changes")
@@ -77,7 +84,8 @@ export function ContentProvider({ children }: { children: ReactNode }) {
         (payload) => {
           if (payload.eventType === "UPDATE" || payload.eventType === "INSERT") {
             if (payload.new.is_active) {
-              loadContent() // Reload content when changes are detected
+              // Invalidate React Query cache to trigger refetch
+              invalidateContent()
             }
           }
         },
@@ -87,40 +95,17 @@ export function ContentProvider({ children }: { children: ReactNode }) {
     return () => {
       subscription.unsubscribe()
     }
-  }, [])
+  }, [invalidateContent])
 
-  const loadContent = async () => {
-    setLoading(true)
-    try {
-      const loadedContent = await storage.loadContent()
-      // If no content is found in the database, use the default content
-      const contentToUse = loadedContent || defaultContent
-      setContent(contentToUse)
-      setOriginalContent(contentToUse)
-    } catch (error) {
-      console.error("Error loading content:", error)
-      // Fall back to default content if there's an error
-      setContent(defaultContent)
-      setOriginalContent(defaultContent)
-    } finally {
-      setLoading(false)
-    }
-  }
-
-  const saveContent = async () => {
+  const saveContent = () => {
     if (isSaving) return // Prevent concurrent saves
     
-    setIsSaving(true)
-    try {
-      await storage.saveContent(content)
-      setOriginalContent(content)
-      setLastSaved(new Date())
-    } catch (error) {
-      console.error("Error saving content:", error)
-      throw error
-    } finally {
-      setIsSaving(false)
-    }
+    saveContentMutation.mutate(content, {
+      onSuccess: () => {
+        setOriginalContent(content)
+        setLastSaved(new Date())
+      },
+    })
   }
 
   return (

@@ -119,14 +119,14 @@ export class SupabaseStorage {
     isPublic = false,
   ): Promise<{ success: boolean; error?: string }> {
     try {
-      const { data, error } = await supabase
-        .from("content_templates")
+      const { error } = await supabase
+        .from("landing_page_templates")
         .insert({
           name,
           description,
           content,
           is_public: isPublic,
-          created_by: (await supabase.auth.getUser()).data.user?.id,
+          user_id: (await supabase.auth.getUser()).data.user?.id,
         })
         .select()
         .single()
@@ -146,7 +146,7 @@ export class SupabaseStorage {
   static async loadTemplates(): Promise<{ success: boolean; data?: ContentTemplateRow[]; error?: string }> {
     try {
       const { data, error } = await supabase
-        .from("content_templates")
+        .from("landing_page_templates")
         .select("*")
         .order("updated_at", { ascending: false })
 
@@ -164,7 +164,7 @@ export class SupabaseStorage {
 
   static async deleteTemplate(id: string): Promise<{ success: boolean; error?: string }> {
     try {
-      const { error } = await supabase.from("content_templates").delete().eq("id", id)
+      const { error } = await supabase.from("landing_page_templates").delete().eq("id", id)
 
       if (error) {
         console.error("Error deleting template:", error)
@@ -266,7 +266,8 @@ export class SupabaseStorage {
     }
   }
 
-  // Helper function to get image dimensions
+  // Helper function to get image dimensions (currently unused but kept for future use)
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
   private static getImageDimensions(file: File): Promise<{ width: number; height: number }> {
     return new Promise((resolve) => {
       const img = new Image()

@@ -5,6 +5,7 @@ import "./globals.css"
 import { ContentProvider } from "@/lib/content-context"
 import { Toaster } from "sonner"
 import { ThemeInitializer } from "@/components/theme-initializer"
+import QueryProvider from "@/components/query-provider"
 
 const inter = Inter({ subsets: ["latin"] })
 
@@ -60,9 +61,11 @@ export default function RootLayout({
     <html lang="en">
       <body className={inter.className}>
         <ThemeInitializer />
-        <ContentProvider>
-          {children}
-        </ContentProvider>
+        <QueryProvider>
+          <ContentProvider>
+            {children}
+          </ContentProvider>
+        </QueryProvider>
         <Toaster position="top-center" richColors />
       </body>
     </html>
